@@ -83,6 +83,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void BrowseButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Otwarto wybór katalogu.");
         var dialog = new OpenFolderDialog
         {
             Title = "Wybierz folder do wyszukania duplikatów"
@@ -99,6 +100,7 @@ public partial class DuplicateFinderWindow : Window
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Kliknięto Skanuj.");
         string folder = FolderTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
@@ -187,6 +189,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Żądanie anulowania operacji.");
         _cts?.Cancel();
         CancelButton.IsEnabled = false;
         StatusTextBlock.Text = "Zatrzymywanie wątków roboczych i zapisywanie cache…";
@@ -341,6 +344,7 @@ public partial class DuplicateFinderWindow : Window
         CardMarkedText.Text = $"Zaznaczono do usunięcia: {markedCount:N0}";
         CardSelectedReclaimText.Text = $"Wybrane: {DuplicateFinderService.FormatFileSize(markedBytes)}";
         DeleteMarkedButton.IsEnabled = markedCount > 0 && _cts == null;
+        DeletionModeComboBox.IsEnabled = _cts == null;
     }
 
     private void SetBusyState(bool busy)
@@ -355,6 +359,8 @@ public partial class DuplicateFinderWindow : Window
         UseHashCacheCheckBox.IsEnabled = !busy;
         ThreadsComboBox.IsEnabled = !busy;
         ClearCacheButton.IsEnabled = !busy;
+        DeletionModeComboBox.IsEnabled = !busy;
+        DuplicatesGrid.IsEnabled = !busy;
 
         bool hasResults = !busy && _flatItems.Count > 0;
         KeepOldestButton.IsEnabled = hasResults;
@@ -366,6 +372,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void KeepOldestButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Wybrano automatyczne zachowanie najstarszej kopii.");
         _suppressSelectionStats = true;
         try
         {
@@ -382,6 +389,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void KeepShortestPathButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Wybrano zachowanie kopii o najkrótszej ścieżce.");
         _suppressSelectionStats = true;
         try
         {
@@ -398,6 +406,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void UncheckAllButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Odznaczono wszystkie pliki.");
         _suppressSelectionStats = true;
         try
         {
@@ -415,34 +424,43 @@ public partial class DuplicateFinderWindow : Window
 
     private async void DeleteMarkedButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info($"[UI] Próba usuwania: tryb={(DeletionModeComboBox.SelectedIndex == 1 ? "BEZ KOSZA" : "KOSZ")}; zaznaczone={_flatItems.Count(i => i.IsMarkedForDeletion)}.");
         var toDelete = _flatItems.Where(i => i.IsMarkedForDeletion).ToList();
-        if (toDelete.Count == 0)
-            return;
+        if (toDelete.Count == 0) return;
 
-        int fullDeleteGroups = _groups.Count(g => g.Files.Count > 0 && g.Files.All(f => f.IsMarkedForDeletion));
-        if (fullDeleteGroups > 0)
+        // Do not allow a user selection that removes every copy in any group.
+        if (_groups.Any(g => g.Files.Count > 0 && g.Files.All(f => f.IsMarkedForDeletion)))
         {
-            var warn = MessageBox.Show(
-                this,
-                $"UWAGA: W {fullDeleteGroups} grupach zaznaczono DO USUNIĘCIA WSZYSTKIE kopie pliku (nie pozostanie ani jedna kopia!).\n\nCzy na pewno chcesz kontynuować?",
-                "Ostrzeżenie przed usunięciem wszystkich kopii",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (warn != MessageBoxResult.Yes)
-                return;
+            AppLogger.Warn("[OCHRONA] Zablokowano usuwanie wszystkich kopii z grupy.");
+            MessageBox.Show(this, "W co najmniej jednej grupie zaznaczono wszystkie kopie. Odznacz plik, który ma zostać zachowany.",
+                "Ochrona ostatniej kopii", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
         }
 
+        bool permanent = DeletionModeComboBox.SelectedIndex == 1;
+        string mode = permanent ? "TRWALE (BEZ KOSZA)" : "do Kosza Windows";
         long totalBytes = toDelete.Sum(i => i.FileSize);
-        var confirm = MessageBox.Show(
-            this,
-            $"Czy na pewno przenieść {toDelete.Count:N0} zaznaczonych plików ({DuplicateFinderService.FormatFileSize(totalBytes)}) do Kosza Windows?",
-            "Potwierdzenie przeniesienia do Kosza",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
+        var confirm = MessageBox.Show(this,
+            $"Wybrano {toDelete.Count:N0} plików ({DuplicateFinderService.FormatFileSize(totalBytes)}) {mode}.\n" +
+            (permanent ? "UWAGA: trwałe usunięcie jest NIEODWRACALNE. Nie będzie można odzyskać plików z Kosza.\n" : "") +
+            "Każdy plik będzie ponownie sprawdzony względem zachowanej kopii. Kontynuować?",
+            permanent ? "Potwierdź TRWAŁE USUNIĘCIE" : "Potwierdź przeniesienie do Kosza",
+            MessageBoxButton.YesNo, permanent ? MessageBoxImage.Warning : MessageBoxImage.Question);
         if (confirm != MessageBoxResult.Yes)
+        {
+            AppLogger.Info("[UI] Użytkownik odrzucił potwierdzenie usuwania.");
             return;
+        }
+
+        // Second explicit confirmation for irreversible deletion.
+        if (permanent && MessageBox.Show(this,
+            "OSTATECZNE POTWIERDZENIE: usunąć pliki bez Kosza? Tej operacji nie można cofnąć.",
+            "Trwałe usuwanie", MessageBoxButton.YesNo, MessageBoxImage.Stop) != MessageBoxResult.Yes)
+        {
+            AppLogger.Info("[UI] Użytkownik odrzucił drugie potwierdzenie trwałego usuwania.");
+            return;
+        }
+        AppLogger.Warn($"[USUWANIE] Potwierdzono rozpoczęcie: tryb={mode}, liczba={toDelete.Count}, bajty={totalBytes}.");
 
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
@@ -451,24 +469,18 @@ public partial class DuplicateFinderWindow : Window
         SetBusyState(true);
         ScanProgressBar.IsIndeterminate = false;
         ScanProgressBar.Value = 0;
-        StatusTextBlock.Text = $"Usuwanie do Kosza: 0 / {toDelete.Count:N0} (0%)…";
-
         var deleted = new List<DuplicateFileItem>();
         var errors = new List<string>();
-        long lastReportMs = -1000;
         int total = toDelete.Count;
         bool wasCancelled = false;
-
         IProgress<(int Done, long BytesFreed, string CurrentFile)> deleteProgress =
             new Progress<(int Done, long BytesFreed, string CurrentFile)>(p =>
             {
-                double pct = total > 0 ? Math.Min(100.0, p.Done * 100.0 / total) : 100.0;
+                double pct = total > 0 ? Math.Min(100, p.Done * 100.0 / total) : 100;
                 ScanProgressBar.Value = pct;
-                StatusTextBlock.Text =
-                    $"Usuwanie do Kosza: {p.Done:N0} / {total:N0} ({pct:F0}%) — {p.CurrentFile} | Odzyskano: {DuplicateFinderService.FormatFileSize(p.BytesFreed)}";
+                StatusTextBlock.Text = $"{mode}: {p.Done:N0}/{total:N0} ({pct:F0}%) | {p.CurrentFile} | {DuplicateFinderService.FormatFileSize(p.BytesFreed)}";
             });
-
-        using var keepAwake = PowerManagementService.AcquireKeepAwake("usuwanie duplikatów do Kosza");
+        using var keepAwake = PowerManagementService.AcquireKeepAwake("bezpieczne usuwanie duplikatów");
         try
         {
             await Task.Run(() =>
@@ -476,95 +488,68 @@ public partial class DuplicateFinderWindow : Window
                 long freed = 0;
                 for (int i = 0; i < total; i++)
                 {
-                    if (ct.IsCancellationRequested)
-                    {
-                        wasCancelled = true;
-                        break;
-                    }
-
+                    if (ct.IsCancellationRequested) { wasCancelled = true; break; }
                     var item = toDelete[i];
-                    if (DuplicateFinderService.MoveFileToRecycleBin(item.FilePath, out string? error))
+                    var group = _groups.FirstOrDefault(g => g.Files.Contains(item));
+                    // The keeper must be outside the deletion selection, and still exist.
+                    var keeper = group?.Files.FirstOrDefault(f => !f.IsMarkedForDeletion);
+                    string? error = null;
+                    if (keeper is null || !SafeDuplicateDeletion.TryDelete(item, keeper, permanent, ct, out error))
                     {
-                        deleted.Add(item);
-                        freed += item.FileSize;
+                        string message = $"{item.FilePath}: {error ?? "Brak bezpiecznej kopii do zachowania"}";
+                        errors.Add(message);
+                        AppLogger.Warn($"[Usuwanie] POMINIĘTO {message}");
                     }
                     else
                     {
-                        errors.Add($"{item.FileName}: {error}");
+                        deleted.Add(item);
+                        freed += item.FileSize;
+                        AppLogger.Info($"[Usuwanie] {(permanent ? "TRWALE" : "KOSZ")} OK: {item.FilePath}");
                     }
-
-                    int done = i + 1;
-                    long now = _stopwatch.ElapsedMilliseconds;
-                    if (done == 1 || done == total || now - lastReportMs >= 60)
-                    {
-                        lastReportMs = now;
-                        deleteProgress.Report((done, freed, item.FileName));
-                    }
+                    deleteProgress.Report((i + 1, freed, item.FileName));
                 }
             });
+        }
+        catch (OperationCanceledException) { wasCancelled = true; }
+        catch (Exception ex)
+        {
+            errors.Add(ex.Message);
+            AppLogger.Error("[Usuwanie] Nieoczekiwany błąd", ex);
         }
         finally
         {
             _stopwatch.Stop();
             _timer.Stop();
             ElapsedTextBlock.Text = $"Czas: {_stopwatch.Elapsed:mm\\:ss}";
-
             var deletedSet = new HashSet<DuplicateFileItem>(deleted);
             for (int i = _groups.Count - 1; i >= 0; i--)
             {
                 var group = _groups[i];
                 group.Files.RemoveAll(f => deletedSet.Contains(f));
-                if (group.Files.Count < 2)
-                {
-                    _groups.RemoveAt(i);
-                }
-                else
-                {
-                    foreach (var remaining in group.Files)
-                        remaining.GroupCopyCount = group.Files.Count;
-                }
+                if (group.Files.Count < 2) _groups.RemoveAt(i);
+                else foreach (var remaining in group.Files) remaining.GroupCopyCount = group.Files.Count;
             }
-
-            foreach (var item in _flatItems)
-                item.PropertyChanged -= Item_PropertyChanged;
-
+            foreach (var item in _flatItems) item.PropertyChanged -= Item_PropertyChanged;
             var survivingItems = _groups.SelectMany(g => g.Files).ToList();
-            foreach (var item in survivingItems)
-                item.PropertyChanged += Item_PropertyChanged;
-
+            foreach (var item in survivingItems) item.PropertyChanged += Item_PropertyChanged;
             _flatItems = new ObservableCollection<DuplicateFileItem>(survivingItems);
             DuplicatesGrid.ItemsSource = _flatItems;
-
             _cts?.Dispose();
             _cts = null;
-
             UpdateSummaryCards();
             SetBusyState(false);
         }
-
         long reclaimedBytes = deleted.Sum(d => d.FileSize);
-        AppLogger.Info($"[Duplikaty] Przeniesiono do Kosza: {deleted.Count}/{total}, anulowano={wasCancelled}, błędy={errors.Count}, odzyskano={DuplicateFinderService.FormatFileSize(reclaimedBytes)}.");
-
-        if (wasCancelled)
-        {
-            StatusTextBlock.Text = $"Przerwano usuwanie: przeniesiono {deleted.Count:N0} z {total:N0} plików do Kosza ({DuplicateFinderService.FormatFileSize(reclaimedBytes)}).";
-        }
-        else if (errors.Count > 0)
-        {
-            ScanProgressBar.Value = 100;
-            StatusTextBlock.Text = $"Przeniesiono {deleted.Count:N0} plików do Kosza (błędów: {errors.Count}).";
-            string sample = string.Join("\n", errors.Take(10));
-            MessageBox.Show(this, $"Przeniesiono {deleted.Count:N0} plików do Kosza.\nNie udało się usunąć ({errors.Count}):\n\n{sample}", "Wynik operacji", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        else
-        {
-            ScanProgressBar.Value = 100;
-            StatusTextBlock.Text = $"Pomyślnie przeniesiono {deleted.Count:N0} plików do Kosza ({DuplicateFinderService.FormatFileSize(reclaimedBytes)}).";
-        }
+        AppLogger.Info($"[Usuwanie] Tryb={mode}; usunięto={deleted.Count}/{total}; pominięto={errors.Count}; anulowano={wasCancelled}; bajty={reclaimedBytes}");
+        StatusTextBlock.Text = $"{mode}: wykonano {deleted.Count:N0}/{total:N0}, pominięto {errors.Count:N0}, anulowano={wasCancelled}.";
+        if (errors.Count > 0)
+            MessageBox.Show(this, $"Pominięto {errors.Count} plików. Pierwsze problemy:\n" + string.Join("\n", errors.Take(8)),
+                "Raport usuwania", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void ExportCsvButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Wybrano eksport CSV.");
         if (_groups.Count == 0)
             return;
 
@@ -591,6 +576,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void ClearCacheButton_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Żądanie wyczyszczenia cache.");
         try
         {
             var cache = DuplicateHashCache.LoadOrCreate();
@@ -617,6 +603,7 @@ public partial class DuplicateFinderWindow : Window
 
     private void OpenInExplorer_Click(object sender, RoutedEventArgs e)
     {
+        AppLogger.Info("[UI] Żądanie otwarcia pliku w Eksploratorze.");
         if (sender is Button { DataContext: DuplicateFileItem item } && File.Exists(item.FilePath))
         {
             try

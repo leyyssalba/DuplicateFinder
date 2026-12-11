@@ -253,6 +253,10 @@
                   IsEnabled="False"
                   Click="UncheckAllButton_Click" />
 
+            <ComboBox x:Name="DeletionModeComboBox" Width="192" Height="32" Margin="0,2,6,2" SelectedIndex="0" ToolTip="Domyślnie Kosz; usunięcie trwałe jest nieodwracalne.">
+              <ComboBoxItem Content="Do Kosza (domyślnie)" />
+              <ComboBoxItem Content="Trwale usuń (BEZ KOSZA)" />
+            </ComboBox>
           <Button x:Name="DeleteMarkedButton"
                   Content="🗑 Przenieś zaznaczone do Kosza"
                   Height="32" Padding="13,0" Margin="0,2,6,2"
