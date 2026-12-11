@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace MusicManager;
+namespace DuplicateFinder;
 
 /// <summary>Session diagnostics for the standalone DuplicateFinder application.</summary>
 public static class DiagnosticsLog

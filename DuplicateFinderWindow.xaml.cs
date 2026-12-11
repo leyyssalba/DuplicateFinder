@@ -12,10 +12,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using MusicManager.Models;
-using MusicManager.Services;
+using DuplicateFinder.Models;
+using DuplicateFinder.Services;
 
-namespace MusicManager;
+namespace DuplicateFinder;
 
 public partial class DuplicateFinderWindow : Window
 {

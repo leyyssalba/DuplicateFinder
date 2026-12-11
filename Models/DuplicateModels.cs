@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
-namespace MusicManager.Models;
+namespace DuplicateFinder.Models;
 
 public enum DuplicateScanStage
 {

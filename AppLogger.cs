@@ -3,31 +3,23 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Microsoft.Extensions.Logging;
-using MusicManager.Models;
 
 
-namespace MusicManager;
+namespace DuplicateFinder;
 
 public static class AppLogger
 {
     private static readonly object _fileLock = new();
-    private static readonly object _reportLock = new();
 
     public static event Action<string, string>? LiveLogReceived;
 
     public static string WorkspaceLogsDirectory { get; } = ResolveWorkspaceLogsDirectory();
 
-    public static string DesktopLogFilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-        "MusicManager.log");
 
     public static string WorkspaceLatestLogPath { get; } = Path.Combine(
         WorkspaceLogsDirectory,
-        "MusicManager_latest.log");
+        "DuplicateFinder_latest.log");
 
-    public static string LastDetectionReportPath { get; } = Path.Combine(
-        WorkspaceLogsDirectory,
-        "last_detection_results.txt");
 
     static AppLogger()
     {
@@ -46,28 +38,9 @@ public static class AppLogger
         }
     }
 
-    private static string ResolveWorkspaceLogsDirectory()
-    {
-        try
-        {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                // Szukamy głównego katalogu roboczego (zawierającego podfoldery MusicManager i MusicBrainzApi)
-                if (Directory.Exists(Path.Combine(dir.FullName, "MusicManager")) &&
-                    Directory.Exists(Path.Combine(dir.FullName, "MusicBrainzApi")))
-                {
-                    return Path.Combine(dir.FullName, "Logs");
-                }
-                dir = dir.Parent;
-            }
-        }
-        catch
-        {
-        }
-
-        return Path.Combine(AppContext.BaseDirectory, "Logs");
-    }
+    private static string ResolveWorkspaceLogsDirectory() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "DuplicateFinder", "Logs");
 
     public static void Log(string level, string message, Exception? ex = null)
     {
@@ -89,7 +62,6 @@ public static class AppLogger
             lock (_fileLock)
             {
                 File.AppendAllText(WorkspaceLatestLogPath, line, Encoding.UTF8);
-                File.AppendAllText(DesktopLogFilePath, line, Encoding.UTF8);
             }
 
             LiveLogReceived?.Invoke(level.ToUpperInvariant(), $"{DateTime.Now:HH:mm:ss} | {message}");

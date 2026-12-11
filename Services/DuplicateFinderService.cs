@@ -10,9 +10,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using MusicManager.Models;
+using DuplicateFinder.Models;
 
-namespace MusicManager.Services;
+namespace DuplicateFinder.Services;
 
 /// <summary>
 /// Wielowątkowy silnik wykrywania identycznych duplikatów (100% dokładności na podstawie zawartości):

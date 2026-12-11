@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 
-namespace MusicManager;
+namespace DuplicateFinder;
 
 public partial class App : Application
 {

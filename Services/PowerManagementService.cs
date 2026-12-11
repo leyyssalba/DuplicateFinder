@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace MusicManager.Services;
+namespace DuplicateFinder.Services;
 
 /// <summary>
 /// Zapobiega usypianiu systemu Windows podczas długich operacji (skanowanie, zapis tagów,
@@ -113,7 +113,7 @@ public static class PowerManagementService
             var thread = new Thread(() => KeeperLoop(signal))
             {
                 IsBackground = true,
-                Name = "MusicManager.KeepAwake"
+                Name = "DuplicateFinder.KeepAwake"
             };
             _releaseSignal = signal;
             _keeperThread = thread;

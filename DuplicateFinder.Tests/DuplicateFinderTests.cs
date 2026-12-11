@@ -4,11 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using MusicManager.Models;
-using MusicManager.Services;
+using DuplicateFinder.Models;
+using DuplicateFinder.Services;
 using Xunit;
 
-namespace MusicManager.Tests;
+namespace DuplicateFinder.Tests;
 
 public class DuplicateFinderTests : IDisposable
 {
@@ -16,7 +16,7 @@ public class DuplicateFinderTests : IDisposable
 
     public DuplicateFinderTests()
     {
-        _tempRoot = Path.Combine(Path.GetTempPath(), "MusicManager_DupTests_" + Guid.NewGuid().ToString("N"));
+        _tempRoot = Path.Combine(Path.GetTempPath(), "DuplicateFinder_DupTests_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempRoot);
     }
 

@@ -5,7 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
 
-namespace MusicManager.Services;
+namespace DuplicateFinder.Services;
 
 public sealed class DuplicateHashCacheEntry
 {
