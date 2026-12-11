@@ -1,0 +1,392 @@
+<Window x:Class="MusicManager.DuplicateFinderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Wyszukiwarka Duplikatów — 100% weryfikacja zawartości (SHA-256 + bajt-po-bajcie)"
+        Height="780" Width="1240"
+        MinHeight="620" MinWidth="980"
+        WindowStartupLocation="CenterOwner"
+        Background="#F6F8FA">
+  <DockPanel Margin="14">
+
+    <!-- 1. GÓRNY PASEK STEROWANIA I OPCJI -->
+    <Border DockPanel.Dock="Top" Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+      <StackPanel>
+        <!-- Wiersz 1: Wybór folderu + Start/Stop -->
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <TextBox x:Name="FolderTextBox"
+                   Grid.Column="0"
+                   IsReadOnly="True"
+                   Height="32"
+                   Padding="8,0"
+                   Margin="0,0,8,0"
+                   VerticalContentAlignment="Center"
+                   Background="#F6F8FA"
+                   BorderBrush="#D0D7DE" />
+
+          <Button x:Name="BrowseButton"
+                  Grid.Column="1"
+                  Content="📁 Wybierz folder..."
+                  Width="145" Height="32"
+                  Margin="0,0,8,0"
+                  Click="BrowseButton_Click" />
+
+          <Button x:Name="ScanButton"
+                  Grid.Column="2"
+                  Content="▶ Szukaj duplikatów"
+                  Width="165" Height="32"
+                  Margin="0,0,8,0"
+                  FontWeight="SemiBold"
+                  Background="#1F883D"
+                  Foreground="White"
+                  Click="ScanButton_Click" />
+
+          <Button x:Name="CancelButton"
+                  Grid.Column="3"
+                  Content="⏹ Stop"
+                  Width="95" Height="32"
+                  FontWeight="SemiBold"
+                  Background="#CF222E"
+                  Foreground="White"
+                  IsEnabled="False"
+                  Click="CancelButton_Click" />
+        </Grid>
+
+        <!-- Wiersz 2: Parametry skanu, cache i wielowątkowość -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <CheckBox x:Name="IncludeSubdirectoriesCheckBox"
+                    Grid.Column="0"
+                    Content="Skanuj podkatalogi"
+                    IsChecked="True"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    Margin="0,0,14,0" />
+
+          <CheckBox x:Name="OnlyAudioFilesCheckBox"
+                    Grid.Column="1"
+                    Content="Tylko pliki audio"
+                    IsChecked="False"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    ToolTip="Gdy wyłączone, szuka duplikatów wśród wszystkich typów plików."
+                    Margin="0,0,14,0" />
+
+          <CheckBox x:Name="SkipEmptyFilesCheckBox"
+                    Grid.Column="2"
+                    Content="Pomijaj puste pliki (0 B)"
+                    IsChecked="True"
+                    VerticalAlignment="Center"
+                    Margin="0,0,14,0" />
+
+          <CheckBox x:Name="VerifyByteByByteCheckBox"
+                    Grid.Column="3"
+                    Content="Weryfikacja bajt-po-bajcie (100%)"
+                    IsChecked="True"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    ToolTip="Ostateczne porównanie każdego bajtu po zgodności rozmiaru, próbki i SHA-256."
+                    Margin="0,0,14,0" />
+
+          <CheckBox x:Name="UseHashCacheCheckBox"
+                    Grid.Column="4"
+                    Content="Użyj cache hashy"
+                    IsChecked="True"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    ToolTip="Zapamiętuje na dysku obliczone skróty SHA-256 (z walidacją rozmiaru i daty modyfikacji) dla kolejnych skanów."
+                    Margin="0,0,14,0" />
+
+          <TextBlock Grid.Column="6"
+                     Text="Wątki:"
+                     VerticalAlignment="Center"
+                     FontWeight="SemiBold"
+                     Foreground="#57606A"
+                     Margin="0,0,6,0" />
+
+          <ComboBox x:Name="ThreadsComboBox"
+                    Grid.Column="7"
+                    Width="105"
+                    Height="26"
+                    VerticalContentAlignment="Center" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- 2. PASEK POSTĘPU -->
+    <Border DockPanel.Dock="Top" Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="StatusTextBlock"
+                   Grid.Row="0" Grid.Column="0"
+                   Text="Gotowy. Wybierz lokalizację i kliknij 'Szukaj duplikatów'."
+                   FontWeight="SemiBold"
+                   Foreground="#24292F"
+                   TextTrimming="CharacterEllipsis" />
+
+        <TextBlock x:Name="ElapsedTextBlock"
+                   Grid.Row="0" Grid.Column="1"
+                   Text="Czas: 00:00"
+                   FontWeight="SemiBold"
+                   Foreground="#57606A"
+                   Margin="12,0,0,0" />
+
+        <ProgressBar x:Name="ScanProgressBar"
+                     Grid.Row="1" Grid.ColumnSpan="2"
+                     Height="10"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="0"
+                     Margin="0,6,0,0" />
+      </Grid>
+    </Border>
+
+    <!-- 3. KAFELKI KPI -->
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Text="📁 PRZESKANOWANE PLIKI" FontSize="11" FontWeight="Bold" Foreground="#57606A" />
+          <TextBlock x:Name="CardScannedText" Text="0" FontSize="22" FontWeight="ExtraBold" Foreground="#24292F" />
+          <TextBlock x:Name="CardCandidatesText" Text="Cache: 0 | Nowe: 0" FontSize="11" Foreground="#57606A" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Background="#F6F8FA" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Text="🧩 GRUPY DUPLIKATÓW" FontSize="11" FontWeight="Bold" Foreground="#0969DA" />
+          <TextBlock x:Name="CardGroupsText" Text="0" FontSize="22" FontWeight="ExtraBold" Foreground="#0969DA" />
+          <TextBlock x:Name="CardDuplicateFilesText" Text="Łącznie plików w grupach: 0" FontSize="11" Foreground="#57606A" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Background="#FFF8C5" BorderBrush="#EAC54F" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Text="📑 NADMIAROWE KOPIE" FontSize="11" FontWeight="Bold" Foreground="#9A6700" />
+          <TextBlock x:Name="CardRedundantText" Text="0" FontSize="22" FontWeight="ExtraBold" Foreground="#9A6700" />
+          <TextBlock x:Name="CardMarkedText" Text="Zaznaczono do usunięcia: 0" FontSize="11" Foreground="#9A6700" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="3" Background="#F2FBF4" BorderBrush="#82E596" BorderThickness="1" CornerRadius="6" Padding="12,8">
+        <StackPanel>
+          <TextBlock Text="💾 MOŻLIWE DO ODZYSKANIA" FontSize="11" FontWeight="Bold" Foreground="#1A7F37" />
+          <TextBlock x:Name="CardReclaimableText" Text="0 B" FontSize="22" FontWeight="ExtraBold" Foreground="#1A7F37" />
+          <TextBlock x:Name="CardSelectedReclaimText" Text="Wybrane: 0 B" FontSize="11" Foreground="#1A7F37" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- 4. DOLNY PASEK AKCJI -->
+    <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,10,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="ActiveStrategyBadge"
+                  Background="#F6F8FA"
+                  BorderBrush="#D0D7DE"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="9,0"
+                  Height="32"
+                  Margin="0,2,6,2"
+                  ToolTip="Aktualnie wybrany tryb oznaczania plików do zachowania.">
+            <TextBlock x:Name="ActiveStrategyText"
+                       Text="Tryb: brak"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       FontSize="12"
+                       Foreground="#57606A" />
+          </Border>
+
+          <Button x:Name="KeepOldestButton"
+                  Content="○ Najstarszy plik"
+                  Height="32" Padding="11,0" Margin="0,2,6,2"
+                  IsEnabled="False"
+                  ToolTip="Zachowuje najstarszy plik w każdej grupie i zaznacza nowsze kopie do usunięcia."
+                  Click="KeepOldestButton_Click" />
+
+          <Button x:Name="KeepShortestPathButton"
+                  Content="○ Najkrótsza ścieżka"
+                  Height="32" Padding="11,0" Margin="0,2,6,2"
+                  IsEnabled="False"
+                  ToolTip="Zachowuje plik o najkrótszej ścieżce w każdej grupie i zaznacza pozostałe do usunięcia."
+                  Click="KeepShortestPathButton_Click" />
+
+          <Button x:Name="UncheckAllButton"
+                  Content="☐ Odznacz wszystkie"
+                  Height="32" Padding="11,0" Margin="0,2,10,2"
+                  IsEnabled="False"
+                  Click="UncheckAllButton_Click" />
+
+          <Button x:Name="DeleteMarkedButton"
+                  Content="🗑 Przenieś zaznaczone do Kosza"
+                  Height="32" Padding="13,0" Margin="0,2,6,2"
+                  FontWeight="SemiBold"
+                  Background="#CF222E"
+                  Foreground="White"
+                  IsEnabled="False"
+                  Click="DeleteMarkedButton_Click" />
+
+          <Button x:Name="ExportCsvButton"
+                  Content="📄 Eksportuj CSV"
+                  Height="32" Padding="11,0" Margin="0,2,6,2"
+                  FontWeight="SemiBold"
+                  Background="#0969DA"
+                  Foreground="White"
+                  IsEnabled="False"
+                  Click="ExportCsvButton_Click" />
+
+          <Button x:Name="ClearCacheButton"
+                  Content="🧹 Wyczyść cache"
+                  Height="32" Padding="11,0" Margin="0,2,0,2"
+                  ToolTip="Usuwa zapisany na dysku cache skrótów SHA-256 wyszukiwarki duplikatów."
+                  Click="ClearCacheButton_Click" />
+        </WrapPanel>
+
+        <Button Grid.Column="1"
+                Content="Zamknij"
+                Width="90" Height="32"
+                IsCancel="True"
+                Click="CloseButton_Click" />
+      </Grid>
+    </Border>
+
+    <!-- 5. W PEŁNI WIRTUALIZOWANA TABELA WYNIKÓW (ZERO ZAWIESZEŃ PRZY DUŻYCH ZBIORACH) -->
+    <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="6" Padding="4">
+      <DataGrid x:Name="DuplicatesGrid"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                CanUserResizeColumns="True"
+                CanUserSortColumns="False"
+                SelectionMode="Extended"
+                EnableRowVirtualization="True"
+                EnableColumnVirtualization="True"
+                VirtualizingPanel.IsVirtualizing="True"
+                VirtualizingPanel.VirtualizationMode="Recycling"
+                ScrollViewer.CanContentScroll="True"
+                ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                GridLinesVisibility="Horizontal"
+                HorizontalGridLinesBrush="#EAECEF"
+                HeadersVisibility="Column"
+                RowHeaderWidth="0"
+                RowHeight="26"
+                FontSize="12">
+        <DataGrid.RowStyle>
+          <Style TargetType="DataGridRow">
+            <Setter Property="Background" Value="White" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsAlternateGroup}" Value="True">
+                <Setter Property="Background" Value="#EEF4FB" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DataGrid.RowStyle>
+
+        <DataGrid.Columns>
+          <DataGridCheckBoxColumn Header="Usuń"
+                                  Binding="{Binding IsMarkedForDeletion, UpdateSourceTrigger=PropertyChanged}"
+                                  Width="52" MinWidth="48" />
+
+          <DataGridTextColumn Header="Grupa"
+                              Binding="{Binding GroupLabel}"
+                              IsReadOnly="True"
+                              Width="85" MinWidth="75">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="#0969DA" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+
+          <DataGridTextColumn Header="Rola"
+                              Binding="{Binding RoleLabel}"
+                              IsReadOnly="True"
+                              Width="118" MinWidth="105" />
+
+          <DataGridTextColumn Header="Nazwa pliku"
+                              Binding="{Binding FileName}"
+                              IsReadOnly="True"
+                              Width="260" MinWidth="160" />
+
+          <DataGridTextColumn Header="Folder"
+                              Binding="{Binding DirectoryPath}"
+                              IsReadOnly="True"
+                              Width="340" MinWidth="200" />
+
+          <DataGridTextColumn Header="Rozmiar"
+                              Binding="{Binding FileSizeFormatted}"
+                              IsReadOnly="True"
+                              Width="90" MinWidth="75" />
+
+          <DataGridTextColumn Header="Data modyfikacji"
+                              Binding="{Binding LastWriteTime, StringFormat=yyyy-MM-dd HH:mm}"
+                              IsReadOnly="True"
+                              Width="130" MinWidth="115" />
+
+          <DataGridTextColumn Header="SHA-256"
+                              Binding="{Binding Sha256Short}"
+                              IsReadOnly="True"
+                              Width="110" MinWidth="95">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock">
+                <Setter Property="ToolTip" Value="{Binding Sha256Hex}" />
+                <Setter Property="FontFamily" Value="Consolas" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+
+          <DataGridTemplateColumn Header="Otwórz" Width="56" MinWidth="50">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <Button Content="📂"
+                        Padding="4,1"
+                        ToolTip="Pokaż plik w Eksploratorze Windows"
+                        Click="OpenInExplorer_Click" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+  </DockPanel>
+</Window>
