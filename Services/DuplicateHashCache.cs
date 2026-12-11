@@ -58,7 +58,7 @@ public sealed class DuplicateHashCache
     {
         string root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MusicManager",
+            "DuplicateFinder",
             "Cache");
         return Path.Combine(root, "duplicate_hashes_v1.json.gz");
     }
